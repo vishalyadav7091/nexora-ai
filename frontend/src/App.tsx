@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { FileUp, PanelLeft, Trash2 } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 import ChatView from "./components/ChatView";
 import Composer from "./components/Composer";
 import StatusPill from "./components/StatusPill";
 import { useConversations } from "./lib/useConversations";
-import { checkHealth, streamChat, type ApiMessage, listDocuments, uploadDocument, deleteDocument } from "./lib/api";
+import { checkHealth, verifyAccessPassword, streamChat, type ApiMessage, listDocuments, uploadDocument, deleteDocument } from "./lib/api";
 import { uid } from "./lib/utils";
 import type { Message } from "./types";
 
@@ -38,7 +38,7 @@ interface RunOptions {
   dropIds: string[];
 }
 
-export default function App() {
+function Workspace() {
   const {
     conversations,
     active,
@@ -305,4 +305,53 @@ export default function App() {
       </main>
     </div>
   );
+}
+
+function AccessGate() {
+  const [password, setPassword] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const [unlocked, setUnlocked] = useState(false);
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem("nexora_access_password");
+    if (!saved) return;
+    setChecking(true);
+    void verifyAccessPassword(saved).then((valid) => {
+      if (valid) setUnlocked(true);
+      else sessionStorage.removeItem("nexora_access_password");
+    }).finally(() => setChecking(false));
+  }, []);
+
+  const unlock = async (event: FormEvent) => {
+    event.preventDefault();
+    setChecking(true);
+    setError("");
+    const valid = await verifyAccessPassword(password);
+    if (valid) {
+      sessionStorage.setItem("nexora_access_password", password);
+      setUnlocked(true);
+    } else {
+      setError("Password sahi nahi hai ya server abhi ready nahi hai.");
+    }
+    setChecking(false);
+  };
+
+  if (unlocked) return <Workspace />;
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#080b11] px-5 text-[#e7edf7]">
+      <form onSubmit={unlock} className="w-full max-w-sm rounded-2xl border border-cyan-300/15 bg-[#101722] p-7 shadow-2xl shadow-cyan-950/30">
+        <div className="mb-6 flex items-center gap-3"><span className="text-2xl text-cyan-300">◇</span><div><h1 className="text-lg font-semibold">Nexora</h1><p className="text-xs text-slate-400">Personal AI workspace</p></div></div>
+        <label htmlFor="nexora-password" className="mb-2 block text-sm text-slate-300">Access password</label>
+        <input id="nexora-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your private password" className="mb-3 w-full rounded-xl border border-slate-700 bg-[#090e16] px-4 py-3 text-sm outline-none focus:border-cyan-300" />
+        {error && <p role="alert" className="mb-3 text-sm text-rose-400">{error}</p>}
+        <button disabled={checking} className="w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60">{checking ? "Connecting…" : "Unlock Nexora"}</button>
+      </form>
+    </main>
+  );
+}
+
+export default function App() {
+  if (import.meta.env.VITE_ACCESS_REQUIRED !== "true") return <Workspace />;
+  return <AccessGate />;
 }

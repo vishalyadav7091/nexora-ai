@@ -4,7 +4,9 @@ import logging
 import math
 import os
 import operator
+import secrets
 from datetime import datetime
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import httpx
@@ -13,6 +15,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
 
 load_dotenv()
 
@@ -37,13 +40,23 @@ else:
     BASE_URL, MODEL, API_KEY = GROQ_BASE_URL, GROQ_MODEL, GROQ_API_KEY
 
 app = FastAPI(title="Nexora Orchestrator")
+ACCESS_PASSWORD = os.getenv("NEXORA_ACCESS_PASSWORD", "")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "X-Nexora-Password"],
 )
+
+
+@app.middleware("http")
+async def protect_personal_data(request: Request, call_next):
+    if ACCESS_PASSWORD and request.method != "OPTIONS" and request.url.path != "/health":
+        supplied = request.headers.get("x-nexora-password", "")
+        if not secrets.compare_digest(supplied, ACCESS_PASSWORD):
+            return JSONResponse(status_code=401, content={"detail": "Nexora password is incorrect."})
+    return await call_next(request)
 
 
 @app.exception_handler(db.DBNotConfigured)
@@ -149,6 +162,11 @@ def health():
     if db.configured():
         db_ok = safe(db.list_conversations)
     return {"status": "ok", "provider": PROVIDER, "model": MODEL, "has_key": bool(API_KEY) if PROVIDER == "groq" else True, "db": db_ok}
+
+
+@app.get("/auth/check")
+def check_access():
+    return {"ok": True}
 
 
 # ---------- conversations (Personal Data Layer) ----------
@@ -346,3 +364,10 @@ async def chat(req: ChatRequest):
                 safe(db.touch_conversation, cid)
 
     return StreamingResponse(stream(), media_type="text/plain; charset=utf-8")
+
+
+# The hosted Docker image includes the built React app. API routes above take
+# precedence; this mount serves the frontend and its client-side routes.
+static_dir = Path(__file__).parent / "static"
+if static_dir.is_dir():
+    app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")

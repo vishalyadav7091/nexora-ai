@@ -28,9 +28,15 @@ Copy `backend/.env.example` to `backend/.env` and set:
 
 Groq is the active provider, using `openai/gpt-oss-20b`. Ollama settings stay in the file for a future switch with `NEXORA_PROVIDER=ollama`.
 
-Assistant replies have a **Read aloud** control that uses your browser's built-in speech synthesis. Microphone recording/transcription is not enabled.
+Assistant replies have a **Read aloud** control that uses your browser's built-in speech synthesis. Microphone recordings are transcribed by Groq Whisper.
 
 The service key stays in the backend only. Never put it in the frontend.
+
+## Deploy from GitHub
+
+The root `Dockerfile` packages the React frontend and FastAPI backend into one same-origin service. `render.yaml` is a Render Blueprint for this setup. The hosted app is password-protected: set a strong `NEXORA_ACCESS_PASSWORD` during Blueprint setup, along with `NEXORA_API_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_KEY`. Keep those values in Render's secret environment settings, not in GitHub. After the first deployment completes, Render shows the public service URL; enter the access password on the Nexora unlock screen.
+
+To deploy, open [Render Blueprints](https://dashboard.render.com/blueprints), connect the `vishalyadav7091/nexora-ai` GitHub repo, and create the Blueprint. Render prompts for the four secret values during setup. The free web service can sleep while idle and take a little longer to wake on the next visit.
 
 ## Run
 

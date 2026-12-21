@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: nexora-personal-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: NEXORA_PROVIDER
+        value: groq
+      - key: NEXORA_MODEL
+        value: openai/gpt-oss-20b
+      - key: NEXORA_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: NEXORA_ACCESS_PASSWORD
+        sync: false

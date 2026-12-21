@@ -3,6 +3,11 @@ import type { Conversation, Message } from "../types";
 export const API_URL: string =
   import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
+const accessHeader = (password?: string): Record<string, string> => {
+  const value = password ?? (typeof window !== "undefined" ? sessionStorage.getItem("nexora_access_password") : null);
+  return value ? { "X-Nexora-Password": value } : {};
+};
+
 export interface ApiMessage {
   role: "user" | "assistant" | "system";
   content: string;
@@ -34,7 +39,7 @@ interface ApiStoredMessage {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers: { "Content-Type": "application/json", ...accessHeader(), ...(init?.headers ?? {}) },
   });
   if (!res.ok) throw new Error(`Backend returned ${res.status}`);
   return res.json() as Promise<T>;
@@ -67,6 +72,15 @@ export async function checkHealth(): Promise<BackendHealth> {
     return { online: true, provider: health.provider, model: health.model, hasKey: health.has_key };
   } catch {
     return { online: false };
+  }
+}
+
+export async function verifyAccessPassword(password: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/auth/check`, { headers: accessHeader(password) });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
@@ -111,7 +125,7 @@ export async function streamChat(
 ): Promise<void> {
   const res = await fetch(`${API_URL}/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...accessHeader() },
     body: JSON.stringify(body),
     signal,
   });
@@ -142,7 +156,7 @@ export async function listDocuments(): Promise<Array<{id: string; name: string}>
 export async function uploadDocument(file: File): Promise<void> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_URL}/documents/upload`, { method: "POST", body: form });
+  const res = await fetch(`${API_URL}/documents/upload`, { method: "POST", headers: accessHeader(), body: form });
   if (!res.ok) {
     const payload = await res.json().catch(() => ({}));
     throw new Error(typeof payload.detail === "string" ? payload.detail : `Upload failed (${res.status}).`);
@@ -157,7 +171,7 @@ export async function transcribeVoice(blob: Blob): Promise<string> {
   const form = new FormData();
   const extension = blob.type.includes("ogg") ? "ogg" : blob.type.includes("mp4") ? "m4a" : "webm";
   form.append("file", blob, `voice.${extension}`);
-  const res = await fetch(`${API_URL}/transcribe`, { method: "POST", body: form });
+  const res = await fetch(`${API_URL}/transcribe`, { method: "POST", headers: accessHeader(), body: form });
   if (!res.ok) {
     const payload = await res.json().catch(() => ({}));
     throw new Error(typeof payload.detail === "string" ? payload.detail : `Voice transcription failed (${res.status}).`);
